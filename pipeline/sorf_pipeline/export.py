@@ -107,7 +107,8 @@ def to_frame(records: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
 
 
-ARTICLE_COLUMNS = ["artigo", "paper_title", "paper_citation", "DOI", "species", "genome_version", "n_orfs"]
+ARTICLE_COLUMNS = ["artigo", "paper_title", "paper_citation", "DOI", "species", "genome_version", "n_orfs",
+                   "pmid", "taxid", "reino", "linhagem"]
 
 
 def publish(new: pd.DataFrame, target: Path, columns: list[str] | None = None) -> pd.DataFrame:

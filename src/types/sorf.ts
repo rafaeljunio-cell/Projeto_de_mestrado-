@@ -80,6 +80,9 @@ export interface ArticleInfo {
   species: string;
   genome_version: string;
   n_orfs: number;
+  pmid: string;
+  taxid: string;
+  reino: string;
 }
 
 /** Uma linha de public/data/qc.csv (validação automática do pipeline). */

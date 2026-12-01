@@ -43,6 +43,9 @@ export async function fetchArticles(url: string): Promise<ArticleInfo[]> {
       species: r.species || '',
       genome_version: r.genome_version || '',
       n_orfs: parseInt(r.n_orfs, 10) || 0,
+      pmid: r.pmid && r.pmid !== 'NA' ? r.pmid : '',
+      taxid: r.taxid && r.taxid !== 'NA' ? r.taxid : '',
+      reino: r.reino && r.reino !== 'NA' ? r.reino : '',
     }));
 }
 

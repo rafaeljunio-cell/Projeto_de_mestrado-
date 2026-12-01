@@ -438,3 +438,48 @@ def test_gemini_cli_provider(monkeypatch, tmp_path):
     assert m.structured("t", "s", "evidência aqui", Choice).escolha == "CONFIRMA"
     assert seen["cmd"][:2] == ["/usr/bin/gemini", "-p"] and "--output-format" in seen["cmd"]
     assert "-m" not in seen["cmd"] and seen["input"] == "evidência aqui"
+
+
+def test_ncbi_checks(monkeypatch):
+    from sorf_pipeline import ncbi
+    ncbi.taxonomy.cache_clear()
+
+    def esearch(db, term, retmax=5):
+        table = {
+            ("taxonomy", '"Zea mays"[Scientific Name]'): {"IdList": ["4577"], "Count": "1"},
+            ("pubmed", "10.3389/fpls.2021.695439[DOI]"): {"IdList": ["34262583"], "Count": "1"},
+            ("gds", "GSE000001[ACCN]"): {"IdList": [], "Count": "0"},
+            ("sra", "SRP123456[Accession]"): {"IdList": ["1"], "Count": "1"},
+        }
+        return table.get((db, term), {"IdList": [], "Count": "0"})
+
+    monkeypatch.setattr(ncbi, "_esearch", esearch)
+    monkeypatch.setattr(ncbi, "_efetch_taxonomy", lambda taxid: [{
+        "TaxId": "4577", "ScientificName": "Zea mays",
+        "Lineage": "cellular organisms; Eukaryota; Viridiplantae; Streptophyta; Poaceae; Zea"}])
+    monkeypatch.setattr(ncbi, "_esummary", lambda db, uid: [{
+        "Title": "Genome-Wide Identification and Characterization of Small Peptides in Maize.",
+        "AuthorList": ["Liang Y", "Zhu W"], "PubDate": "2021 Jun 28", "Source": "Front Plant Sci",
+        "Volume": "12", "Pages": "695439"}])
+
+    info, flags = ncbi.check_article(
+        {"DOI": "10.3389/fpls.2021.695439",
+         "paper_title": "Genome-Wide Identification and Characterization of Small Peptides in Maize"},
+        "Zea mays", ["GSE000001", "SRP123456", "PXD025997"])
+    assert info["taxid"] == "4577" and info["reino"] == "Plantae" and info["pmid"] == "34262583"
+    assert info["citacao_pubmed"].startswith("Liang Y et al. (2021). Genome-Wide")
+    codes = [f["codigo"] for f in flags]
+    assert codes == ["acesso_inexistente"] and "GSE000001" in flags[0]["mensagem"]   # PXD não é do NCBI
+
+
+def test_ncbi_genome_checker(monkeypatch):
+    from sorf_pipeline import ncbi
+    monkeypatch.setattr(ncbi, "_assembly_reports", lambda acc: [
+        {"chr_name": "1", "refseq_accession": "NC_050096.1", "genbank_accession": "CM000777.5"}])
+    monkeypatch.setattr(ncbi, "_efetch_fasta", lambda acc, s, e, strand: "ATGGCTTCAAAGACTCTGTAA")
+    g = ncbi.NcbiGenomeChecker("GCF_000005005.2", max_checks=5)
+    ok = {"nt_orf_sequence": "ATGGCTTCAAAGACTCTGTAA", "Start": "100", "End": "120", "Strand": "+", "Chr": "1"}
+    assert g.check(ok) == []
+    bad = dict(ok, nt_orf_sequence="ATGGCTTCAAAGACTCTGTAG")
+    assert g.check(bad)[0]["codigo"] == "genoma_diverge"
+    assert g.check(dict(ok, Chr="Pt"))[0]["codigo"] == "cromossomo_fora_da_montagem"

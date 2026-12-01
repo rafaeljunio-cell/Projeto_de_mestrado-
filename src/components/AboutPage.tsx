@@ -52,6 +52,9 @@ export const AboutPage: React.FC<AboutPageProps> = ({ data, articles }) => {
           species: info?.species || '',
           genome: info?.genome_version || (r && !isNa(r.original_genome_version) ? String(r.original_genome_version) : ''),
           volume: counts.get(id) || 0,
+          pmid: info?.pmid || '',
+          taxid: info?.taxid || '',
+          reino: info?.reino || '',
         };
       });
   }, [data, articles]);
@@ -146,6 +149,28 @@ export const AboutPage: React.FC<AboutPageProps> = ({ data, articles }) => {
               )}
               <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-xs">
                 <span className="text-slate-600">{art.volume.toLocaleString('pt-BR')} sORFs</span>
+                <span className="flex items-center gap-3">
+                {art.taxid && (
+                  <a
+                    href={`https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=${art.taxid}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-700 hover:text-emerald-900 font-semibold text-[11px]"
+                    title={art.reino ? `Reino: ${art.reino}` : undefined}
+                  >
+                    TaxID {art.taxid}
+                  </a>
+                )}
+                {art.pmid && (
+                  <a
+                    href={`https://pubmed.ncbi.nlm.nih.gov/${art.pmid}/`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800 font-semibold text-[11px]"
+                  >
+                    PubMed
+                  </a>
+                )}
                 {art.doi && (
                   <a
                     href={`https://doi.org/${art.doi}`}
@@ -157,6 +182,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ data, articles }) => {
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
+                </span>
               </div>
             </div>
           ))}

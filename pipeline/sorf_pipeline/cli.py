@@ -56,6 +56,25 @@ def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) 
         if art.meta.get("ensembl_species"):
             online = EnsemblChecker(art.meta["ensembl_species"], max_checks=args.max_genome_checks)
 
+    ncbi_info: dict = {}
+    ncbi_genome = None
+    if getattr(args, "ncbi", False):
+        from . import ncbi
+        print("  conferindo no NCBI (Taxonomy, PubMed, acessos)...", flush=True)
+        species = art.meta.get("species") or paper.species
+        accs = [a.strip() for a in (paper.data_source or "").split(";") if a.strip()]
+        ncbi_info, nflags = ncbi.check_article(
+            {"DOI": paper_dict["DOI"], "paper_title": art.meta.get("paper_title") or paper.paper_title},
+            species, accs)
+        pflags += nflags
+        if not paper.paper_citation and ncbi_info.get("citacao_pubmed"):
+            paper.paper_citation = ncbi_info["citacao_pubmed"]  # campos do PubMed, sem IA
+        if art.meta.get("assembly_ncbi"):
+            try:
+                ncbi_genome = ncbi.NcbiGenomeChecker(art.meta["assembly_ncbi"], max_checks=args.ncbi_max_seqs or 50)
+            except Exception as exc:
+                pflags.append(validate.flag("aviso", "ncbi_indisponivel", f"Montagem: {str(exc)[:120]}"))
+
     recs = export.merge_records(ext.records)
     from .annotation import annotate, load_transcripts
     tx = load_transcripts(art.tables)
@@ -75,6 +94,8 @@ def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) 
         fl += check_quotes(r.get("_evidence", []), qc_check)
         if online is not None:
             fl += online.check(r)
+        if ncbi_genome is not None:
+            fl += ncbi_genome.check(r)
         qc_rows.append({
             "chave": r["chave"], "artigo": art.artigo, "status": status(fl),
             "nivel_evidencia": r.get("_nivel_evidencia") or NA,
@@ -99,6 +120,10 @@ def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) 
         "species": art.meta.get("species") or paper.species or NA,
         "genome_version": paper_dict["original_genome_version"] or NA,
         "n_orfs": len(recs),
+        "pmid": ncbi_info.get("pmid", NA),
+        "taxid": ncbi_info.get("taxid", NA),
+        "reino": ncbi_info.get("reino", NA),
+        "linhagem": ncbi_info.get("linhagem", NA),
     }
     return {"artigo": art.artigo, "article": article_row, "records": recs, "qc": qc_rows, "paper_flags": pflags,
             "conferencia": conferencia,
@@ -138,6 +163,8 @@ CONFIG_KEYS = {  # chave do config.yaml -> argumento
     "contexto": "num_ctx", "publicar_no_site": "publish", "conferir_online": "online", "artigos": "only",
     "tabela_genetica": "genetic_code", "conferente_provedor": "crosscheck_provider",
     "conferente_modelo": "crosscheck_model",
+    "conferir_ncbi": "ncbi", "ncbi_email": "ncbi_email", "ncbi_api_key": "ncbi_api_key",
+    "ncbi_max_sequencias": "ncbi_max_seqs",
 }
 
 
@@ -166,6 +193,15 @@ def cmd_run(args):
                  "Confira 'pasta_artigos' no config.yaml e se o Google Drive para computador está aberto.")
     args.out = args.out or str(Path(args.articles) / "_resultados")
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    if args.ncbi and not args.ncbi_email:
+        print("AVISO: conferências no NCBI desligadas porque 'ncbi_email' está vazio no config.yaml.")
+        args.ncbi = False
+    if args.ncbi:
+        from . import ncbi
+        try:
+            ncbi.configure(args.ncbi_email, args.ncbi_api_key)
+        except Exception as exc:
+            sys.exit(f"\nNCBI: {exc}")
     from .bio import HAS_BIOPYTHON, set_genetic_code
     set_genetic_code(args.genetic_code or 1)
     print(f"Código genético: tabela {args.genetic_code or 1} do NCBI"
@@ -289,6 +325,10 @@ def main(argv=None):
     r.add_argument("--crosscheck-model", "--conferente-modelo", default=os.environ.get("LLM_CROSSCHECK_MODEL") or None,
                    help="modelo do conferente (ex.: qwen2.5:7b)")
     r.add_argument("--genetic-code", type=int, help="tabela de código genético do NCBI (padrão 1)")
+    r.add_argument("--ncbi", action="store_true", help="conferir espécie, PubMed, acessos e genoma no NCBI")
+    r.add_argument("--ncbi-email", help="e-mail de contato exigido pelo NCBI")
+    r.add_argument("--ncbi-api-key", help="chave gratuita do NCBI (10 consultas/s em vez de 3)")
+    r.add_argument("--ncbi-max-seqs", type=int, default=None, help="máximo de ORFs conferidas no genoma por artigo")
     r.add_argument("--cache")
     r.add_argument("--online", action="store_true", help="confere DOI no Crossref e sequência no Ensembl")
     r.add_argument("--max-genome-checks", type=int, default=200)

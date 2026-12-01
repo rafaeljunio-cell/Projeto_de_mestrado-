@@ -30,6 +30,22 @@ NCBI escolhida em `tabela_genetica` no `config.yaml` (1 = padrão; 11 = plastíd
 4 = mitocôndria de fungos). Um códon inicial near-cognate (CUG, GUG, ACG...) é lido
 como metionina, como acontece no início da tradução.
 
+### Conferências no NCBI (Biopython: Bio.Entrez e Bio.SeqIO)
+
+Com `conferir_ncbi: true` e `ncbi_email` preenchido no `config.yaml`, cada artigo é
+conferido nas bases do NCBI, sem IA:
+
+| O que | Base | Resultado |
+|---|---|---|
+| Espécie extraída | NCBI Taxonomy | TaxID, nome oficial, linhagem e reino (planta ou fungo) em `artigos.csv`; aviso se a espécie não existe ou não é planta nem fungo |
+| DOI | PubMed | PMID em `artigos.csv`; erro se o título extraído diferir do PubMed; a citação é completada pelo PubMed quando o artigo não traz uma impressa |
+| Acessos citados (GSE, SRR/SRP, PRJNA...) | GEO, SRA, BioProject | erro se o acesso não existir. PXD/MSV (PRIDE, MassIVE) não são do NCBI e não são conferidos |
+| Sequência de cada ORF sem íntron | Nucleotide, na montagem do artigo | com `assembly_ncbi: GCF_...` no `meta.yaml`, compara a sequência nas coordenadas; acusa fita trocada ou coordenada errada. Como o NCBI guarda versões antigas dos genomas, a conferência é feita na mesma versão usada pelo artigo |
+
+O NCBI exige um e-mail de contato e limita a 3 consultas por segundo; com a chave
+gratuita (`ncbi_api_key`, criada em ncbi.nlm.nih.gov/account), sobe para 10.
+`ncbi_max_sequencias` limita quantas ORFs de cada artigo são conferidas no genoma.
+
 ### Conferente independente (segunda opinião)
 
 Um segundo modelo, de **outra família**, revisa cada decisão que a IA principal tomou:
