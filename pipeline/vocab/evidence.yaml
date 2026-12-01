@@ -1,0 +1,65 @@
+# Vocabulário controlado de evidência. Um registro pode ter vários métodos;
+# a coluna `evidence` recebe os termos encontrados, na ordem abaixo, separados
+# por "; " (ex.: "Ribo-seq; MS"), igual aos dados já publicados.
+#
+# `level` é o nível de evidência proposto para o miPEPdb (1 = mais forte).
+# O nível do registro é o menor nível entre os métodos encontrados e vai para
+# a coluna nivel_evidencia do qc.csv.
+
+Ribo-seq:
+  level: 3
+  patterns:
+    - "ribo-?seq"
+    - "ribosome profiling"
+    - "ribosome footprint"
+    - "riboseq"
+    - "ribotaper|ribocode|ribotricer|orfquant|price|ribo-?tish|rpbp"
+    - "polysome"
+    - "translatom"
+    - "3[- ]?nt periodicity|periodicidade"
+MS:
+  level: 2
+  patterns:
+    - "\\bms\\b"
+    - "mass spec"
+    - "lc-?ms"
+    - "ms/ms"
+    - "proteom"
+    - "peptidom"
+    - "maxquant"
+    - "orbitrap"
+    - "espectrometria"
+Protein detection:
+  level: 2
+  patterns:
+    - "western"
+    - "immunoblot"
+    - "antibod"
+    - "anticorpo"
+    - "(gfp|yfp|flag|ha)[- ]?(fusion|tag)"
+Functional assay:
+  level: 1
+  patterns:
+    - "functional"
+    - "phenotyp"
+    - "knock-?(out|down)"
+    - "crispr"
+    - "overexpress"
+    - "exogenous (application|treatment)"
+    - "synthetic peptide"
+    - "ensaio funcional"
+RNA-seq:
+  level: 4
+  patterns:
+    - "rna-?seq"
+    - "transcriptom"
+    - "qrt-?pcr|rt-?qpcr"
+Computational:
+  level: 5
+  patterns:
+    - "predict"
+    - "computational"
+    - "in silico"
+    - "cpat|cpc2|cnci|phylocsf|sorf ?finder|mipepid"
+    - "machine learning|deep learning"
+    - "predição|computacional"

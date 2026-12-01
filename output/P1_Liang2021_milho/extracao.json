@@ -1,0 +1,107 @@
+{
+  "artigo": "P1_Liang2021_milho",
+  "meta": {},
+  "paper": {
+    "paper": {
+      "DOI": "10.3389/fpls.2021.695439",
+      "paper_title": "Genome-Wide Identification and Characterization of Small Peptides in Maize",
+      "paper_citation": "Liang Y, Zhu W, Chen S, Qian J and Li L (2021) Genome-Wide Identification and Characterization of Small Peptides in Maize. Front. Plant Sci. 12:695439.",
+      "species": "Zea mays",
+      "original_genome_version": "B73 reference genome (AGPv4)",
+      "original_evidence": "mRNA sequencing, ribosome profiling (Ribo-seq), and mass spectrometry (MS)",
+      "evidence_methods": [
+        "mRNA-seq",
+        "Ribo-seq",
+        "MS",
+        "computational"
+      ],
+      "tissue_or_cell": "stem, root, leaf, whole seedling, ear, tassel",
+      "data_source": "PXD025997",
+      "is_mipep_study": false,
+      "notes": null,
+      "evidence": [
+        {
+          "field": "species",
+          "quote": "In this study, we conducted a comprehensive study of maize (Zea mays) sPeptides using mRNA sequencing, ribosome profiling (Ribo-seq), and mass spectrometry (MS) on six tissues",
+          "page": 1
+        },
+        {
+          "field": "original_genome_version",
+          "quote": "The unaligned mRNA-seq and Ribo-seq reads were mapped to the exon sequences and coding sequences (CDSs) of the B73 reference genome (AGPv4), respectively",
+          "page": 2
+        },
+        {
+          "field": "original_evidence",
+          "quote": "In this study, we conducted a comprehensive study of maize (Zea mays) sPeptides using mRNA sequencing, ribosome profiling (Ribo-seq), and mass spectrometry (MS) on six tissues (each with at least two replicates).",
+          "page": 1
+        },
+        {
+          "field": "tissue_or_cell",
+          "quote": "The stem, root, leaf, and whole seedling tissues were collected 14-days after planting, and the ear and tassel tissues were collected in the V12 stage with two biological replicates for each tissue.",
+          "page": 2
+        },
+        {
+          "field": "data_source",
+          "quote": "The MS proteomics data for this project have been deposited at the ProteomeXchange Consortium with the dataset identifier PXD025997.",
+          "page": 10
+        }
+      ]
+    },
+    "text_orfs": []
+  },
+  "mapeamentos": {
+    "Data_Sheet_1.xlsx::sORFs": {
+      "contains_orfs": true,
+      "header_row": 0,
+      "column_map": {
+        "original_orf_id": "sORF",
+        "Start": "start",
+        "End": "end",
+        "aa_orf_sequence": "sequence"
+      },
+      "constants": {
+        "original_orf_type": "sORF"
+      },
+      "row_filter": null,
+      "notes": null
+    },
+    "Data_Sheet_1.xlsx::sPeptides": {
+      "contains_orfs": true,
+      "header_row": 0,
+      "column_map": {
+        "original_orf_id": "sPeptides"
+      },
+      "constants": {},
+      "row_filter": null,
+      "notes": "A tabela lista sPeptides identificados com número de peptídeos únicos e valores de iBAQ obtidos por MS em múltiplos tecidos (root, stem, ear, tassel, seedling, leaf)."
+    },
+    "Data_Sheet_2.xlsx::supply": {
+      "contains_orfs": false,
+      "header_row": 0,
+      "column_map": {},
+      "constants": {},
+      "row_filter": null,
+      "notes": "GTF-formatted table containing StringTie transcript and exon assembly features rather than individual small ORFs or peptides."
+    }
+  },
+  "avisos_extracao": [
+    "Data_Sheet_1.xlsx::sORFs: fita deduzida da ordem das coordenadas (start > end = '-')"
+  ],
+  "flags_artigo": [
+    {
+      "gravidade": "aviso",
+      "codigo": "trecho_nao_encontrado",
+      "mensagem": "Trecho citado para 'original_genome_version' não foi achado no artigo: \"The unaligned mRNA-seq and Ribo-seq reads were mapped to the exon sequences and coding sequences (CDSs) of the B73 refer\""
+    },
+    {
+      "gravidade": "aviso",
+      "codigo": "trecho_nao_encontrado",
+      "mensagem": "Trecho citado para 'tissue_or_cell' não foi achado no artigo: \"The stem, root, leaf, and whole seedling tissues were collected 14-days after planting, and the ear and tassel tissues w\""
+    },
+    {
+      "gravidade": "aviso",
+      "codigo": "trecho_nao_encontrado",
+      "mensagem": "Trecho citado para 'data_source' não foi achado no artigo: \"The MS proteomics data for this project have been deposited at the ProteomeXchange Consortium with the dataset identifie\""
+    }
+  ]
+}

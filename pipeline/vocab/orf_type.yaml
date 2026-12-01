@@ -1,0 +1,61 @@
+# Vocabulário controlado de orf_type.
+# Cada termo padronizado tem uma lista de padrões (expressões regulares, sem
+# diferenciar maiúsculas). O valor de original_orf_type é testado de cima para
+# baixo e recebe o PRIMEIRO termo que bater. Quando aparecer um termo novo em
+# output/termos_nao_mapeados.csv, basta acrescentar um padrão aqui e rodar de novo
+# (o cache da IA faz a segunda rodada sair de graça).
+#
+# A ordem importa: os mais específicos ficam em cima.
+
+pri-miRNA-ORF:
+  - "mipep"
+  - "pri-?mi(r|rna)"
+  - "mirna.{0,15}(orf|peptide|encoded)"
+  - "mi(r|rna)-?encoded"
+uoORF:
+  - "^uoorf$"
+  - "upstream overlapping"
+  - "overlapping uorf"
+uORF:
+  - "^u-?orfs?$"
+  - "upstream (open reading frame|orf)"
+  - "5'? ?-?utr"
+  - "5 ?prime"
+doORF:
+  - "^doorf$"
+  - "downstream overlapping"
+dORF:
+  - "^d-?orfs?$"
+  - "downstream (open reading frame|orf)"
+  - "3'? ?-?utr"
+intORF:
+  - "^int-?orf$"
+  - "nested"
+  - "alt-?orf"
+  - "alternative (reading )?frame"
+  - "out-of-frame"
+  - "internal (orf|out)"
+  - "overlapping cds"
+circRNA-ORF:
+  - "circ"
+lncRNA-ORF:
+  - "lnc"
+  - "long non-?coding"
+  - "linc"
+  - "ncorf"
+  - "non-?coding"
+  - "^nc"
+pseudogene-ORF:
+  - "pseudo"
+TE-ORF:
+  - "transpos"
+  - "^te\\b"
+intronic-ORF:
+  - "intron"
+intergenic-ORF:
+  - "intergenic"
+  - "class_code u"
+canonical-CDS:
+  - "^cds$"
+  - "annotated (cds|orf)"
+  - "canonical"

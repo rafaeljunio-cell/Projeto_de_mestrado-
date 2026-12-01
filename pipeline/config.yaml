@@ -1,0 +1,31 @@
+# Configuração para rodar a extração no SEU computador.
+# Edite só os valores depois dos dois-pontos e salve. Depois dê dois cliques em
+# rodar_extracao.bat (Windows) ou rode ./rodar_extracao.sh (Mac/Linux).
+
+# Pasta do Google Drive com os artigos (uma subpasta por artigo, com o PDF e o
+# material suplementar). Com o "Google Drive para computador" instalado, ela
+# aparece como uma pasta comum. Exemplos:
+#   Windows: G:/Meu Drive/Mestrado/artigos
+#   Mac:     /Users/seu_nome/Library/CloudStorage/GoogleDrive-seu_email/Meu Drive/Mestrado/artigos
+pasta_artigos: "G:/Meu Drive/Mestrado/artigos"
+
+# Onde salvar os resultados (relatório, tabelas, fila de revisão).
+# Vazio = uma pasta "_resultados" dentro da pasta dos artigos, no próprio Drive.
+pasta_resultados: ""
+
+# Modelo de IA. "ollama" roda no seu computador, de graça e sem internet.
+provedor: ollama
+modelo: llama3.1:8b
+
+# Tamanho do texto que o modelo enxerga de uma vez (tokens). 16384 serve para
+# computadores com 8 GB de RAM; com 16 GB ou mais, pode subir para 32768.
+contexto: 16384
+
+# Atualizar os dados do site (public/data) com os artigos rodados.
+publicar_no_site: true
+
+# Conferir DOI no Crossref e sequências no Ensembl (precisa de internet).
+conferir_online: false
+
+# Rodar só alguns artigos (nomes das subpastas separados por vírgula). Vazio = todos.
+artigos: ""

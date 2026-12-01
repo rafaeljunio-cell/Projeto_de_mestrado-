@@ -1,0 +1,126 @@
+name: Extrair dados dos artigos
+
+# A extração agora roda no computador do pesquisador (veja pipeline/README.md).
+# Este workflow só roda se alguém clicar em "Run workflow" na aba Actions;
+# nada mais é disparado automaticamente.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Só estes artigos (ex.: P5,P6). Vazio = todos'
+        required: false
+        default: ''
+      online:
+        description: 'Conferir DOI no Crossref e sequências no Ensembl'
+        type: boolean
+        default: true
+      publish:
+        description: 'Atualizar os dados do site (public/data)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      # Cadastre UMA ou as DUAS chaves. Com LLM_PROVIDER vazio (auto), o pipeline usa
+      # a Anthropic se a chave dela existir; se não, usa o Gemini.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_CROSSCHECK_PROVIDER: ${{ vars.LLM_CROSSCHECK_PROVIDER }}
+      LLM_CROSSCHECK_MODEL: ${{ vars.LLM_CROSSCHECK_MODEL }}
+      CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Opcional: artigos guardados num repositório PRIVADO (recomendado para PDFs
+      # que não são de acesso aberto). Defina a variável ARTICLES_REPO (dono/repo)
+      # e o segredo ARTICLES_REPO_TOKEN.
+      - name: Baixar artigos do repositório privado
+        if: ${{ vars.ARTICLES_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ARTICLES_REPO }}
+          token: ${{ secrets.ARTICLES_REPO_TOKEN }}
+          path: articles_private
+
+      - name: Escolher a pasta de artigos
+        id: dirs
+        run: |
+          if [ -d articles_private ]; then
+            d=articles_private; [ -d articles_private/articles ] && d=articles_private/articles
+          else
+            d=articles
+          fi
+          echo "articles=$d" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Instalar dependências
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          pip install -r pipeline/requirements.txt
+
+      - name: Testes do pipeline
+        working-directory: pipeline
+        run: python -m pytest -q tests
+
+      # Respostas da IA ficam em cache: rodar de novo um artigo que não mudou é grátis.
+      - name: Cache das respostas da IA
+        uses: actions/cache@v4
+        with:
+          path: output/.cache
+          key: llm-${{ github.run_id }}
+          restore-keys: llm-
+
+      - name: Rodar a extração
+        working-directory: pipeline
+        run: |
+          ARGS="--articles ../${{ steps.dirs.outputs.articles }} --out ../output"
+          if [ -n "${{ github.event.inputs.only }}" ]; then ARGS="$ARGS --only ${{ github.event.inputs.only }}"; fi
+          if [ "${{ github.event.inputs.online }}" != "false" ]; then ARGS="$ARGS --online"; fi
+          if [ "${{ github.event.inputs.publish }}" != "false" ]; then ARGS="$ARGS --publish"; fi
+          python -m sorf_pipeline run $ARGS
+
+      - name: Resumo na página do workflow
+        if: always()
+        run: |
+          if [ -f output/relatorio.md ]; then cat output/relatorio.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Guardar resultados como artefato
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extracao-${{ github.run_number }}
+          path: |
+            output/
+            !output/.cache/
+
+      - name: Salvar no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/ public/data/
+          if git diff --cached --quiet; then
+            echo "Nada mudou."
+          else
+            git commit -m "dados: extração automática (run ${{ github.run_number }})"
+            git push
+          fi
