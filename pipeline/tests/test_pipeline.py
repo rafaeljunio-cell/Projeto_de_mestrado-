@@ -25,6 +25,17 @@ def test_translate():
     assert translate(NT_CTG) == "MKP"
 
 
+def test_genetic_code_tables():
+    from sorf_pipeline import bio
+    if not bio.HAS_BIOPYTHON:
+        pytest.skip("Biopython não instalado neste ambiente")
+    # TGA é parada no código padrão e triptofano no mitocondrial de fungos (tabela 4)
+    assert bio.translate("ATGTGAAAATAA", table_id=1) == "M"
+    assert bio.translate("ATGTGAAAATAA", table_id=4) == "MWK"
+    assert "TGA" not in bio.stop_codons(4)
+    assert bio.revcomp("ATGC") == "GCAT"
+
+
 @pytest.mark.parametrize("s,exp", [
     ("Chr1:1000-1200(+)", ("1", "1000", "1200", "+")),
     ("chr5:1,000..1,200:-", ("5", "1000", "1200", "-")),
@@ -387,3 +398,43 @@ def test_retry_on_timeout(monkeypatch):
     monkeypatch.setattr(L.requests, "post", flaky)
     monkeypatch.setattr(L.time, "sleep", lambda s: None)
     assert L._post_with_retry("u", {}, {}) == {"ok": True} and calls["n"] == 2
+
+
+def test_reviewer_flags_disagreement(article, tmp_path):
+    args = Namespace(max_chars=100000, online=False, max_aa=100, max_genome_checks=0, out=str(tmp_path / "out"))
+    reviewer = FakeLLM({"conferir:P9:campo:original_genome_version": {"escolha": "DISCORDA"},
+                        "conferir:": {"escolha": "CONFIRMA"}})
+    res = process_article(article, fake_llm(tmp_path), reviewer, Vocab.load(), args, set())
+    conf = res["conferencia"]
+    tipos = {r["tipo"] for r in conf}
+    assert tipos == {"campo do artigo", "coluna da planilha", "ORF do texto"}
+    assert sum(r["veredito"] == "DISCORDA" for r in conf) == 1
+    assert any(f["codigo"] == "conferente_discorda" and "original_genome_version" in f["mensagem"]
+               for f in res["paper_flags"])
+    # o conferente nunca vê as linhas: só decisões da IA
+    assert all(not t.startswith("tabela:") and not t.startswith("campo:") for t in reviewer.calls)
+    from sorf_pipeline.revisao import summarize
+    assert "1 discordâncias" in summarize(conf)
+
+
+def test_gemini_cli_provider(monkeypatch, tmp_path):
+    from sorf_pipeline import llm as L
+    import shutil, subprocess
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gemini")
+    seen = {}
+
+    class Out:
+        returncode = 0
+        stdout = '{"response": "Resultado: {\\"escolha\\": \\"CONFIRMA\\"}", "stats": {}}'
+        stderr = ""
+
+    def fake_run(cmd, input, capture_output, text, encoding, timeout):
+        seen.update(cmd=cmd, input=input)
+        return Out()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    m = L.GeminiCliLLM("padrao", cache_dir=tmp_path)
+    from sorf_pipeline.consulta import Choice
+    assert m.structured("t", "s", "evidência aqui", Choice).escolha == "CONFIRMA"
+    assert seen["cmd"][:2] == ["/usr/bin/gemini", "-p"] and "--output-format" in seen["cmd"]
+    assert "-m" not in seen["cmd"] and seen["input"] == "evidência aqui"

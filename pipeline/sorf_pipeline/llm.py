@@ -12,6 +12,7 @@ pipeline de novo sobre os mesmos artigos não gasta nada.
 from __future__ import annotations
 
 import copy
+import re
 import hashlib
 import json
 import os
@@ -287,6 +288,47 @@ class OllamaLLM(LLM):
         return json.loads(text)
 
 
+class GeminiCliLLM(LLM):
+    """Gemini CLI em modo não interativo (`gemini -p ... --output-format json`).
+
+    Atenção: desde 18/06/2026 o Google não atende mais contas gratuitas no Gemini
+    CLI; ele só funciona com chave de API paga ou licença Gemini Code Assist.
+    O texto vai por stdin e a instrução por `-p`; a resposta é o campo
+    `response` do JSON, que precisa conter o objeto pedido.
+    """
+
+    provider = "gemini-cli"
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        import shutil
+        self.exe = shutil.which("gemini")
+        if not self.exe:
+            raise RuntimeError("Gemini CLI não encontrado (comando 'gemini'). Instale com "
+                               "'npm install -g @google/gemini-cli' ou escolha outro conferente.")
+
+    def _call(self, task, system, user, schema):
+        import subprocess
+        instr = (system + "\n\nLeia a entrada (stdin). Não use ferramentas nem arquivos. Responda SOMENTE "
+                 "com um objeto JSON que siga este JSON Schema:\n" + json.dumps(schema, ensure_ascii=False))
+        cmd = [self.exe, "-p", instr, "--output-format", "json"]
+        if self.model and self.model != "padrao":
+            cmd += ["-m", self.model]
+        out = subprocess.run(cmd, input=user, capture_output=True, text=True, encoding="utf-8", timeout=900)
+        self.usage["calls"] += 1
+        try:
+            data = json.loads(out.stdout)
+        except json.JSONDecodeError:
+            raise RuntimeError(f"Gemini CLI saiu com código {out.returncode}: {(out.stderr or out.stdout)[:400]}")
+        if data.get("error"):
+            raise RuntimeError(f"Gemini CLI: {data['error']}")
+        text = str(data.get("response", "")).strip()
+        m = re.search(r"\{.*\}", text, re.S)
+        if not m:
+            raise RuntimeError(f"Gemini CLI não devolveu JSON: {text[:300]}")
+        return json.loads(m.group(0))
+
+
 class FakeLLM(LLM):
     """Para testes: `responses` mapeia o nome da tarefa (ou prefixo) -> dict ou função."""
 
@@ -310,6 +352,7 @@ DEFAULT_MODELS = {
     "gemini": "gemini-3.8-flash",
     "openai": "openai/gpt-4.1-mini",
     "ollama": "llama3.1:8b",
+    "gemini-cli": "padrao",
 }
 
 
@@ -333,6 +376,8 @@ def make_llm(provider: str | None, model: str | None, cache_dir: Path | None, **
     model = model or DEFAULT_MODELS.get(provider)
     if provider == "ollama":
         return OllamaLLM(model, cache_dir=cache_dir, **kw)
+    if provider == "gemini-cli":
+        return GeminiCliLLM(model, cache_dir=cache_dir)
     if provider == "gemini":
         return GeminiLLM(model, cache_dir=cache_dir, **kw)
     if provider == "anthropic":

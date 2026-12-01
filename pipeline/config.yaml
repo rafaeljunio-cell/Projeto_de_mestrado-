@@ -17,6 +17,19 @@ pasta_resultados: ""
 provedor: ollama
 modelo: llama3.1:8b
 
+# Código genético usado para traduzir e conferir as sequências (tabela do NCBI):
+# 1 = padrão (núcleo de plantas e fungos), 11 = plastídeos, 4 = mitocôndria de fungos...
+tabela_genetica: 1
+
+# Conferente independente: um segundo modelo, de OUTRA família, revisa cada
+# decisão da IA principal e responde só CONFIRMA, DISCORDA ou INCERTO.
+#   ollama      -> modelo local gratuito (padrão: qwen2.5:7b, da Alibaba)
+#   gemini-cli  -> Gemini CLI do Google (só com chave de API paga ou licença
+#                  Code Assist; contas gratuitas foram desligadas em 18/06/2026)
+#   nenhum      -> sem conferência
+conferente_provedor: ollama
+conferente_modelo: qwen2.5:7b
+
 # Tamanho do texto que o modelo enxerga de uma vez (tokens). 16384 serve para
 # computadores com 8 GB de RAM; com 16 GB ou mais, pode subir para 32768.
 contexto: 16384

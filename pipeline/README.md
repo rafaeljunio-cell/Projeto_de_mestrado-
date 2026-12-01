@@ -22,6 +22,32 @@ separadamente, e a resposta é conferida pelo código:
 Depois o código padroniza os termos com o vocabulário controlado (`vocab/*.yaml`) e
 valida cada ORF. O que der erro vai para `revisao.csv`.
 
+### Validação das sequências (Biopython)
+
+Tradução nt→aa, códons de parada e complemento reverso usam o **Biopython**
+(Cock et al., 2009, *Bioinformatics* 25:1422), com a tabela de código genético do
+NCBI escolhida em `tabela_genetica` no `config.yaml` (1 = padrão; 11 = plastídeos;
+4 = mitocôndria de fungos). Um códon inicial near-cognate (CUG, GUG, ACG...) é lido
+como metionina, como acontece no início da tradução.
+
+### Conferente independente (segunda opinião)
+
+Um segundo modelo, de **outra família**, revisa cada decisão que a IA principal tomou:
+cada campo aceito do artigo (com o trecho de onde saiu), cada coluna escolhida nas
+planilhas (com valores de exemplo) e cada campo das ORFs do texto. Ele não extrai
+nada: responde só **CONFIRMA**, **DISCORDA** ou **INCERTO**. As linhas das planilhas,
+o DOI e os acessos saem por código e não precisam de conferência.
+
+* O resultado vai para `conferencia.csv`, e cada discordância vira aviso no relatório.
+* O relatório mostra a taxa de concordância entre os dois modelos por artigo, um bom
+  indicador complementar ao padrão-ouro curado à mão (que continua sendo a referência).
+* Padrão: `qwen2.5:7b` no Ollama (gratuito, local, da Alibaba, independente do Llama).
+* Opção: `conferente_provedor: gemini-cli` usa o Gemini CLI do Google em modo não
+  interativo. Desde 18/06/2026 o Google não atende mais contas gratuitas no Gemini CLI,
+  então ele só funciona com chave de API paga ou licença Gemini Code Assist. O texto
+  conferido vai para os servidores do Google: use só com artigos publicados.
+* `conferente_provedor: nenhum` desliga a conferência.
+
 ## Instalação (uma vez só)
 
 1. **Python 3.10 ou mais novo**: https://www.python.org/downloads/ (no Windows, marque
@@ -31,7 +57,8 @@ valida cada ORF. O que der erro vai para `revisao.csv`.
    pasta do Drive aparecer como uma pasta comum (no Windows, normalmente `G:\Meu Drive`).
 4. **Este repositório**: baixe pelo GitHub Desktop ou pelo botão Code → Download ZIP.
 5. Dê dois cliques em **`instalar.bat`** (Windows) ou rode `./instalar.sh` (Mac/Linux).
-   Ele instala as bibliotecas e baixa o modelo `llama3.1:8b` (cerca de 5 GB).
+   Ele instala as bibliotecas (incluindo o Biopython) e baixa os modelos `llama3.1:8b`
+   e `qwen2.5:7b` (cerca de 10 GB no total).
 
 ## Uso
 
@@ -60,6 +87,7 @@ Os resultados ficam em `_resultados/`, dentro da própria pasta do Drive:
 | `sorfs.csv` | as ORFs extraídas, nas 57 colunas do banco |
 | `qc.csv` | status de validação e nível de evidência de cada ORF |
 | `revisao.csv` | só os registros com erro, para revisar à mão |
+| `conferencia.csv` | cada decisão da IA e o veredito do conferente (CONFIRMA, DISCORDA, INCERTO) |
 | `termos_nao_mapeados.csv` | termos que o vocabulário ainda não conhece |
 | `<artigo>/extracao.json` | trilha de auditoria: cada resposta e o trecho de onde saiu |
 

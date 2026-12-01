@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from .bio import AA_CHARS, NEAR_COGNATE_STARTS, NT_CHARS, STOPS, translate
+from .bio import AA_CHARS, NEAR_COGNATE_STARTS, NT_CHARS, stop_codons, translate
 
 DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
 
@@ -33,6 +33,7 @@ def check_record(r: dict, max_aa: int = 100) -> list[dict]:
         f.append(flag("erro", "nt_invalido", f"Caracteres inválidos no DNA: {sorted(set(nt) - NT_CHARS)}"))
 
     if nt and set(nt) <= NT_CHARS:
+        STOPS = stop_codons()
         tr = translate(nt)
         if aa and tr != aa:
             f.append(flag("erro", "traducao_diverge",

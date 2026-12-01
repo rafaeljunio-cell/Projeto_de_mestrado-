@@ -28,34 +28,6 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 # --------------------------------------------------------------------------
-def crosscheck(art, ext, llm2) -> list[dict]:
-    """Roda um segundo modelo e aponta onde os dois discordam."""
-    flags = []
-    px2 = extract_paper(art, llm2)
-    a, b = ext.paper.paper, px2.paper
-    for fld in ("DOI", "paper_title", "original_genome_version", "species", "data_source"):
-        va, vb = (getattr(a, fld) or "").strip().lower(), (getattr(b, fld) or "").strip().lower()
-        if va != vb:
-            flags.append(validate.flag("aviso", "modelos_divergem",
-                                       f"{fld}: '{getattr(a, fld)}' vs '{getattr(b, fld)}'"))
-    if sorted(a.evidence_methods) != sorted(b.evidence_methods):
-        flags.append(validate.flag("aviso", "modelos_divergem",
-                                   f"evidence_methods: {a.evidence_methods} vs {b.evidence_methods}"))
-    summary = paper_summary(ext.paper, art)
-    for t in art.tables:
-        m1 = ext.mappings.get(t.name)
-        if m1 is None:
-            continue
-        m2 = map_table(t, summary, llm2, art.artigo)
-        if m1.contains_orfs != m2.contains_orfs or (m1.contains_orfs and m1.column_map != m2.column_map):
-            diff = {k: (m1.column_map.get(k), m2.column_map.get(k))
-                    for k in set(m1.column_map) | set(m2.column_map)
-                    if m1.column_map.get(k) != m2.column_map.get(k)}
-            flags.append(validate.flag("aviso", "mapeamento_diverge",
-                                       f"{t.name}: contains_orfs {m1.contains_orfs}/{m2.contains_orfs}; {diff}"))
-    return flags
-
-
 def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) -> dict:
     art = load_article(folder)
     print(f"[{art.artigo}] {len(art.pages)} páginas, {len(art.tables)} tabelas, "
@@ -69,8 +41,12 @@ def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) 
     paper_dict = {"DOI": art.meta.get("DOI") or paper.DOI,
                   "original_genome_version": art.meta.get("genome_version") or paper.original_genome_version}
     pflags = check_paper(paper_dict) + check_quotes([e.model_dump() for e in paper.evidence], qc_check)
+    conferencia: list[dict] = []
     if llm2 is not None:
-        pflags += crosscheck(art, ext, llm2)
+        from .revisao import review_article
+        print(f"  conferente ({llm2.provider} / {llm2.model}) revisando as decisões da IA...", flush=True)
+        conferencia, rflags = review_article(art, ext, llm2)
+        pflags += rflags
 
     online = None
     if args.online:
@@ -125,6 +101,7 @@ def process_article(folder: Path, llm, llm2, vocab: Vocab, args, unmapped: set) 
         "n_orfs": len(recs),
     }
     return {"artigo": art.artigo, "article": article_row, "records": recs, "qc": qc_rows, "paper_flags": pflags,
+            "conferencia": conferencia,
             "warnings": ext.warnings, "n_tables": len(art.tables),
             "n_orf_tables": sum(m.contains_orfs for m in ext.mappings.values())}
 
@@ -140,6 +117,9 @@ def write_report(results, out: Path, usage: dict, model: str):
                      f"{c['erro']} | {res['n_orf_tables']}/{res['n_tables']} |")
     for res in results:
         lines += ["", f"## {res['artigo']}"]
+        if res.get("conferencia"):
+            from .revisao import summarize
+            lines.append(summarize(res["conferencia"]) + " Detalhes em conferencia.csv.")
         if res["paper_flags"]:
             lines.append("**Alertas do artigo:**")
             lines += [f"- [{f['gravidade']}] {f['codigo']}: {f['mensagem']}" for f in res["paper_flags"]]
@@ -156,6 +136,8 @@ def write_report(results, out: Path, usage: dict, model: str):
 CONFIG_KEYS = {  # chave do config.yaml -> argumento
     "pasta_artigos": "articles", "pasta_resultados": "out", "provedor": "provider", "modelo": "model",
     "contexto": "num_ctx", "publicar_no_site": "publish", "conferir_online": "online", "artigos": "only",
+    "tabela_genetica": "genetic_code", "conferente_provedor": "crosscheck_provider",
+    "conferente_modelo": "crosscheck_model",
 }
 
 
@@ -184,6 +166,10 @@ def cmd_run(args):
                  "Confira 'pasta_artigos' no config.yaml e se o Google Drive para computador está aberto.")
     args.out = args.out or str(Path(args.articles) / "_resultados")
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    from .bio import HAS_BIOPYTHON, set_genetic_code
+    set_genetic_code(args.genetic_code or 1)
+    print(f"Código genético: tabela {args.genetic_code or 1} do NCBI"
+          + ("" if HAS_BIOPYTHON else " (Biopython ausente: rode pip install -r requirements.txt)"))
     folders = list_articles(Path(args.articles))
     if args.only:
         wanted = set(args.only.split(","))
@@ -199,8 +185,15 @@ def cmd_run(args):
             llm.check_ready()
         except RuntimeError as exc:
             sys.exit(f"\n{exc}")
-    llm2 = make_llm(args.crosscheck_provider or llm.provider, args.crosscheck_model, cache) \
-        if (args.crosscheck_model or args.crosscheck_provider) else None
+    llm2 = None
+    if args.crosscheck_provider and str(args.crosscheck_provider).lower() not in ("nenhum", "none", "nao", "não"):
+        kw2 = {"num_ctx": int(args.num_ctx)} if args.num_ctx and args.crosscheck_provider == "ollama" else {}
+        llm2 = make_llm(args.crosscheck_provider, args.crosscheck_model, cache, **kw2)
+        if hasattr(llm2, "check_ready"):
+            try:
+                llm2.check_ready()
+            except RuntimeError as exc:
+                sys.exit(f"\nConferente: {exc}")
     print(f"IA: {llm.provider} / {llm.model}" + (f" | conferência: {llm2.provider} / {llm2.model}" if llm2 else ""))
     vocab = Vocab.load()
 
@@ -226,7 +219,11 @@ def cmd_run(args):
     review[review["status"] == "erro"].to_csv(out / "revisao.csv", index=False, encoding="utf-8")
     pd.DataFrame(sorted(x.split("\t", 1) for x in unmapped), columns=["campo", "termo_original"]) \
         .to_csv(out / "termos_nao_mapeados.csv", index=False, encoding="utf-8")
-    write_report(results, out, llm.usage, f"{llm.provider} / {llm.model}")
+    conf = [r for res in results for r in res.get("conferencia", [])]
+    if conf:
+        pd.DataFrame(conf).to_csv(out / "conferencia.csv", index=False, encoding="utf-8")
+    write_report(results, out, llm.usage, f"{llm.provider} / {llm.model}"
+                 + (f" | conferente: {llm2.provider} / {llm2.model}" if llm2 else ""))
 
     if args.publish and len(df):
         site = REPO / "public" / "data"
@@ -287,9 +284,11 @@ def main(argv=None):
                    help="auto (usa a chave cadastrada), anthropic, gemini ou openai")
     r.add_argument("--model", default=os.environ.get("LLM_MODEL") or None,
                    help="vazio = modelo padrão do provedor")
-    r.add_argument("--crosscheck-model", default=os.environ.get("LLM_CROSSCHECK_MODEL") or None,
-                   help="segundo modelo para conferir o primeiro")
-    r.add_argument("--crosscheck-provider", default=os.environ.get("LLM_CROSSCHECK_PROVIDER") or None)
+    r.add_argument("--crosscheck-provider", "--conferente", default=os.environ.get("LLM_CROSSCHECK_PROVIDER") or None,
+                   help="conferente independente: ollama, gemini-cli, gemini, anthropic ou nenhum")
+    r.add_argument("--crosscheck-model", "--conferente-modelo", default=os.environ.get("LLM_CROSSCHECK_MODEL") or None,
+                   help="modelo do conferente (ex.: qwen2.5:7b)")
+    r.add_argument("--genetic-code", type=int, help="tabela de código genético do NCBI (padrão 1)")
     r.add_argument("--cache")
     r.add_argument("--online", action="store_true", help="confere DOI no Crossref e sequência no Ensembl")
     r.add_argument("--max-genome-checks", type=int, default=200)
